@@ -1,23 +1,32 @@
 """
-Stage 2 Formal Verifier for the Minimal Epistemic Core Semantic Contract (v1).
+Formal Verifier for "The Minimal Structure of Appearing" (Semantic Contract v4).
 
-Tests:
-1. Exhaustive finite-domain verification of the 4B structural fork:
+Mechanically verifies:
+1. Exhaustive finite-domain verification of the 4B structural fork (n = 1..4, 66,066 relations):
    - Irreflexive + Transitive => Strictly Asymmetric + Acyclic (no cycles of any length)
    - Irreflexive + Transitive + (any cycle of length >= 2) => UNSATISFIABLE
    - Irreflexive + Non-Symmetric + Mutual (2-cycle) + Non-Transitive => SATISFIABLE
-   - Irreflexive + Non-Symmetric + 3-cycle + Non-Transitive => SATISFIABLE
-2. Typed-model checks for all 6 Semantic Invariants:
-   - Invariant 1 (Non-triviality): unregistered contrast exists (A4 blocks pleonastic fallback)
-   - Invariant 2 (Independence): unconnected condition exists
-   - Invariant 3 (Type soundness & 2B chaining): condition directly serves as term of next contrast
-   - Invariant 4 (Pseudo-reflexive monistic totality): W registers internal contrast via distinct non-pleonastic q
-   - Invariant 5 (Holistic/dialectical 4B web): mutual/cyclic web satisfies A1-A5 without self-loops
-   - Invariant 6 (Adversarial rejection): pleonasm, self-loop, and single-term dependence are rejected
+   - Irreflexive + Strictly Asymmetric + 3-cycle + Non-Transitive => SATISFIABLE
+2. Homogeneous H x H typed-model checks (H = Conditions U Contrasts, Double Bracketing):
+   - Invariant 1 (Non-triviality): unregistered contrast exists (A4 blocks analytic restatement)
+   - Invariant 2 (Independence): unconnected actual condition exists
+   - Invariant 3 (2B co-actual chaining & well-typed transitivity across q2 < K2 < q1 < K1)
+   - Invariant 4 (Differentiated self-registration within a single whole/totality W, q != K)
+   - Invariant 5 (Holistic/mutual 4B Branch 2 web with q < K and K < q well-typed on H x H)
+   - Adversarial rejections: analytic restatement (A4), direct self-loop (A2), single-term
+     dependence, and unactualized modal term (A1)
+3. Hole 1 Formal Limit Theorems:
+   - Theorem H1 (Likeness Indistinguishability): adding an unregistered contrast {a, b}_delta
+     yields a valid Layer 1 model M2 with the exact same registered subgraph Reg(M1) == Reg(M2).
+     Also verifies that Escape A (exhaustive sensitivity) and Escape B (agreement primitive)
+     each reject M2.
+   - Theorem H2 (Symmetry Breaking for Relative Structural Position): exact automorphism counts
+     for a 2-node contrast (|Aut|=2), 3-node complete contrast triangle (|Aut|=6), and an
+     asymmetric 4-node multi-respect / registration web (|Aut|=1, unique structural position).
 """
 
 from dataclasses import dataclass
-from itertools import product
+from itertools import permutations, product
 from typing import Dict, FrozenSet, List, Optional, Set, Tuple
 
 
@@ -52,7 +61,6 @@ def has_mutual_pair(rel: Set[Tuple[int, int]]) -> bool:
 
 
 def has_cycle(n: int, rel: Set[Tuple[int, int]]) -> bool:
-    # Floyd-Warshall reachability
     reach = [[(i, j) in rel for j in range(n)] for i in range(n)]
     for k in range(n):
         for i in range(n):
@@ -67,16 +75,15 @@ def verify_fork_theorems():
     print("=== PART 1: Exhaustive Axiom & 4B Fork Verification (n = 1..4) ===")
     for n in range(1, 5):
         total = 0
-        branch1_foundational = 0  # irreflexive & transitive
-        branch1_violations = 0    # irreflexive & transitive but cyclic or non-asymmetric
-        branch2_mutual = 0        # irreflexive & mutual pair (2-cycle)
-        branch2_3cycle_no_2 = 0   # irreflexive & cycle but strictly asymmetric
-        contradictory = 0         # irreflexive & transitive & cycle
+        branch1_foundational = 0
+        branch1_violations = 0
+        branch2_mutual = 0
+        branch2_3cycle_no_2 = 0
+        contradictory = 0
 
         for rel in all_relations(n):
             total += 1
-            irr = is_irreflexive(n, rel)
-            if not irr:
+            if not is_irreflexive(n, rel):
                 continue
             tr = is_transitive(n, rel)
             asym = is_strictly_asymmetric(rel)
@@ -107,7 +114,7 @@ def verify_fork_theorems():
 
 
 # ---------------------------------------------------------------------------
-# Part 2: Typed Semantic Model Validator (2B + A1-A5)
+# Part 2: Homogeneous H x H Typed Model Validator (v4: H = Conditions U Contrasts)
 # ---------------------------------------------------------------------------
 
 @dataclass(frozen=True)
@@ -115,15 +122,15 @@ class Condition:
     id: str
     field: str
     actual: bool = True
-    # If pleonastic_of is set, this condition is an analytic/definitional restatement
-    # of the specified contrast id (violates A4).
-    pleonastic_of: Optional[str] = None
+    # If restatement_of is set, this condition consists merely in the holding of
+    # the named contrast under another label (violates object-level distinctness A4).
+    restatement_of: Optional[str] = None
 
 
 @dataclass(frozen=True)
 class Contrast:
     id: str
-    term_a: str   # Condition id (Decision 2B: conditions are eligible terms)
+    term_a: str   # Condition id (Decision 2B)
     term_b: str   # Condition id
     respect: str
     field: str
@@ -135,189 +142,334 @@ class Contrast:
 
 @dataclass(frozen=True)
 class Dependence:
-    dependent: str       # Condition id (q)
-    contrast: str        # Contrast id (K)
-    depends_on_difference: bool = True  # False if it depends on one term alone
+    """Homogeneous dependence x < y on H x H (H = Conditions U Contrasts)."""
+    dependent: str
+    ground: str
+    depends_on_difference: bool = True  # Relevant when registration (Condition < Contrast)
     partial: bool = True
 
 
 class CoreModel:
-    def __init__(self, name: str):
+    def __init__(self, name: str, require_transitive: bool = False):
         self.name = name
+        self.require_transitive = require_transitive
         self.conditions: Dict[str, Condition] = {}
         self.contrasts: Dict[str, Contrast] = {}
         self.dependences: List[Dependence] = []
 
     def add_condition(self, c: Condition):
+        assert c.id not in self.contrasts, f"ID collision between Condition and Contrast: {c.id}"
         self.conditions[c.id] = c
 
     def add_contrast(self, k: Contrast):
+        assert k.id not in self.conditions, f"ID collision between Contrast and Condition: {k.id}"
         self.contrasts[k.id] = k
 
     def add_dependence(self, d: Dependence):
         self.dependences.append(d)
 
+    def all_holdings(self) -> Set[str]:
+        return set(self.conditions.keys()) | set(self.contrasts.keys())
+
+    def holding_is_actual(self, hid: str) -> bool:
+        if hid in self.conditions:
+            return self.conditions[hid].actual
+        if hid in self.contrasts:
+            k = self.contrasts[hid]
+            return (
+                k.term_a in self.conditions
+                and k.term_b in self.conditions
+                and self.conditions[k.term_a].actual
+                and self.conditions[k.term_b].actual
+            )
+        return False
+
     def validate(self) -> Tuple[bool, List[str]]:
         errors: List[str] = []
+        H = self.all_holdings()
 
-        # Validate contrasts: terms must exist, be actual, and be distinct
+        # Validate contrasts: terms must be distinct actual Conditions
         for k in self.contrasts.values():
             if k.term_a not in self.conditions or k.term_b not in self.conditions:
                 errors.append(f"Type error in {k.id}: terms must be known Conditions.")
                 continue
             ca, cb = self.conditions[k.term_a], self.conditions[k.term_b]
             if not (ca.actual and cb.actual):
-                errors.append(f"Actuality error in {k.id}: both terms must be actual.")
+                errors.append(f"(A1) Actuality error in {k.id}: both terms must be actual.")
             if k.term_a == k.term_b:
-                errors.append(f"Contrast error in {k.id}: a term cannot differ from itself.")
+                errors.append(f"Contrast error in {k.id}: a condition cannot differ from itself.")
 
-        # Validate dependences (A1-A5 + contrast-dependence)
+        dep_pairs: Set[Tuple[str, str]] = set()
+
+        # Validate dependences on H x H (A1-A5)
         for d in self.dependences:
-            if d.dependent not in self.conditions:
-                errors.append(f"Type error: dependent {d.dependent} is not a Condition.")
+            if d.dependent not in H:
+                errors.append(f"Type error: dependent {d.dependent} not in H.")
                 continue
-            if d.contrast not in self.contrasts:
-                errors.append(f"Type error: target {d.contrast} is not a Contrast.")
+            if d.ground not in H:
+                errors.append(f"Type error: ground {d.ground} not in H.")
                 continue
 
-            q = self.conditions[d.dependent]
-            k = self.contrasts[d.contrast]
+            dep_pairs.add((d.dependent, d.ground))
 
             # (A1) Factivity
-            if not q.actual:
-                errors.append(f"(A1) Factivity violation: {q.id} is not actual.")
-            if not (self.conditions[k.term_a].actual and self.conditions[k.term_b].actual):
-                errors.append(f"(A1) Factivity violation: {k.id} terms not actual.")
+            if not (self.holding_is_actual(d.dependent) and self.holding_is_actual(d.ground)):
+                errors.append(f"(A1) Factivity violation in {d.dependent} < {d.ground}.")
 
-            # (A2) Irreflexivity (also blocks q being one of the exact same identity)
-            if d.dependent == d.contrast:
-                errors.append(f"(A2) Irreflexivity violation: {d.dependent} depends on itself.")
+            # (A2) Irreflexivity on H
+            if d.dependent == d.ground:
+                errors.append(f"(A2) Irreflexivity violation: {d.dependent} depends directly on itself.")
 
-            # (A4) Non-pleonasm
-            if q.pleonastic_of == k.id:
-                errors.append(
-                    f"(A4) Non-pleonasm violation: {q.id} is an analytic restatement of {k.id}."
-                )
+            # Registration-specific constraints (Condition < Contrast)
+            if d.dependent in self.conditions and d.ground in self.contrasts:
+                q = self.conditions[d.dependent]
+                k = self.contrasts[d.ground]
+                # (A4) Object-level distinctness
+                if q.restatement_of == k.id:
+                    errors.append(
+                        f"(A4) Distinctness violation: {q.id} consists merely in the holding of {k.id}."
+                    )
+                # (C) Contrast-dependence
+                if not d.depends_on_difference:
+                    errors.append(
+                        f"(C) Contrast-dependence violation: {q.id} depends on one term alone, not on {k.id}."
+                    )
 
-            # Contrast-dependence (C requires dependence on the difference, not one term alone)
-            if not d.depends_on_difference:
-                errors.append(
-                    f"(C) Contrast-dependence violation: {q.id} depends on one term alone, not on {k.id}."
-                )
+        # If foundational branch (transitive) is requested, verify transitivity & acyclicity
+        if self.require_transitive:
+            for x, y in dep_pairs:
+                for y2, z in dep_pairs:
+                    if y == y2 and (x, z) not in dep_pairs:
+                        errors.append(f"(4B-Branch1) Transitivity violation: {x}<{y} and {y}<{z} without {x}<{z}.")
 
         return (len(errors) == 0, errors)
 
-    def registered_contrasts(self) -> Set[str]:
+    def registrations(self) -> Set[Tuple[str, str]]:
+        """All valid registration pairs (q, K) where q in Conditions, K in Contrasts."""
         ok, _ = self.validate()
         if not ok:
             return set()
-        return {d.contrast for d in self.dependences}
+        return {
+            (d.dependent, d.ground)
+            for d in self.dependences
+            if d.dependent in self.conditions and d.ground in self.contrasts
+        }
+
+    def registered_contrasts(self) -> Set[str]:
+        return {k for (_, k) in self.registrations()}
 
     def unregistered_contrasts(self) -> Set[str]:
         return set(self.contrasts.keys()) - self.registered_contrasts()
 
+    def registered_subgraph_signature(self) -> Tuple[FrozenSet[str], FrozenSet[Tuple[str, str]]]:
+        """Observable registration structure: all Conditions and all registered (q, K) pairs."""
+        return (frozenset(self.conditions.keys()), frozenset(self.registrations()))
 
-def run_model_stress_tests():
-    print("=== PART 2: Typed Semantic Model & Adversarial Stress Tests ===")
 
-    # 1. Non-triviality: Unregistered contrast exists (two isolated thermal zones)
+def run_abstract_model_tests():
+    print("=== PART 2: Homogeneous H x H Abstract Model & Adversarial Tests ===")
+
+    # 1. Non-triviality: Unregistered contrast exists
     m1 = CoreModel("M1_Unregistered_Contrast")
-    m1.add_condition(Condition("warm_a", "F"))
-    m1.add_condition(Condition("cool_b", "F"))
-    m1.add_contrast(Contrast("K_temp", "warm_a", "cool_b", "temperature", "F"))
+    m1.add_condition(Condition("a", "F"))
+    m1.add_condition(Condition("b", "F"))
+    m1.add_contrast(Contrast("K1", "a", "b", "d1", "F"))
     ok, errs = m1.validate()
-    assert ok and m1.unregistered_contrasts() == {"K_temp"}, f"M1 failed: {errs}"
-    print("PASS [Invariant 1 - Non-triviality]: Unregistered contrast K_temp holds cleanly.")
+    assert ok and m1.unregistered_contrasts() == {"K1"}, f"M1 failed: {errs}"
+    print("PASS [Invariant 1 - Non-triviality]: Unregistered contrast K1 holds cleanly.")
 
     # 2. Independence: Unconnected condition alongside an unrelated contrast
     m2 = CoreModel("M2_Independence")
-    m2.add_condition(Condition("warm_a", "F"))
-    m2.add_condition(Condition("cool_b", "F"))
-    m2.add_condition(Condition("q_unrelated", "R"))
-    m2.add_contrast(Contrast("K_temp", "warm_a", "cool_b", "temperature", "F"))
+    m2.add_condition(Condition("a", "F"))
+    m2.add_condition(Condition("b", "F"))
+    m2.add_condition(Condition("q_free", "R"))
+    m2.add_contrast(Contrast("K1", "a", "b", "d1", "F"))
     ok, errs = m2.validate()
     assert ok and m2.registered_contrasts() == set(), f"M2 failed: {errs}"
-    print("PASS [Invariant 2 - Independence]: Unconnected condition q_unrelated registers nothing.")
+    print("PASS [Invariant 2 - Independence]: Unconnected condition q_free registers nothing.")
 
-    # 3. Causal Case + Well-Typed 2B Chaining (Thermocouple -> Current Contrast -> Deflection)
-    m3 = CoreModel("M3_Thermocouple_Chained_2B")
-    m3.add_condition(Condition("thermal_a", "F_junctions"))
-    m3.add_condition(Condition("thermal_b", "F_junctions"))
-    m3.add_contrast(Contrast("K1_temp", "thermal_a", "thermal_b", "temperature", "F_junctions"))
-    # Registration 1: local current holds in virtue of K1_temp
-    m3.add_condition(Condition("q1_current", "F_wires"))
-    m3.add_dependence(Dependence("q1_current", "K1_temp", depends_on_difference=True))
-    # 2B Chaining: q1_current directly contrasts with co-actual q1_still in adjacent wire
-    m3.add_condition(Condition("q1_still", "F_wires"))
-    m3.add_contrast(Contrast("K2_curr", "q1_current", "q1_still", "current_intensity", "F_wires"))
-    # Registration 2: local magnetic torque/deflection holds in virtue of K2_curr
-    m3.add_condition(Condition("q2_magnetic", "F_sensor"))
-    m3.add_dependence(Dependence("q2_magnetic", "K2_curr", depends_on_difference=True))
+    # 3. 2B Co-actual chaining + well-typed transitivity on H x H (q2 < K2 < q1 < K1)
+    m3 = CoreModel("M3_Chaining_And_Transitivity_On_H", require_transitive=True)
+    for cid, fld in [("a", "F1"), ("b", "F1"), ("q1", "F2"), ("q1_alt", "F2"), ("q2", "F3")]:
+        m3.add_condition(Condition(cid, fld))
+    m3.add_contrast(Contrast("K1", "a", "b", "d1", "F1"))
+    m3.add_contrast(Contrast("K2", "q1", "q1_alt", "d2", "F2"))
+    # Direct links: q1 < K1, K2 < q1 (contrast depends partly on its term q1), q2 < K2
+    # Transitive closure links on H x H: K2 < K1, q2 < q1, q2 < K1
+    for dep, grd in [
+        ("q1", "K1"),
+        ("K2", "q1"),
+        ("q2", "K2"),
+        ("K2", "K1"),
+        ("q2", "q1"),
+        ("q2", "K1"),
+    ]:
+        m3.add_dependence(Dependence(dep, grd))
     ok, errs = m3.validate()
-    assert ok and m3.registered_contrasts() == {"K1_temp", "K2_curr"}, f"M3 failed: {errs}"
-    print("PASS [Invariant 3 - 2B Chaining & Causal Case]: Two-stage chain validated with zero type errors.")
+    assert ok and ("q1", "K1") in m3.registrations() and ("q2", "K2") in m3.registrations(), f"M3 failed: {errs}"
+    print("PASS [Invariant 3 - 2B Chaining & H x H Transitivity]: Transitive chain q2 < K2 < q1 < K1 validated.")
 
-    # 4. Constitutive Non-Pleonastic Case & Pseudo-Reflexive Totality (Triangle Median)
-    m4 = CoreModel("M4_Constitutive_Triangle_PseudoReflexive")
-    m4.add_condition(Condition("side_AC", "W_triangle"))
-    m4.add_condition(Condition("side_BC", "W_triangle"))
-    m4.add_contrast(Contrast("K_len", "side_AC", "side_BC", "length", "W_triangle"))
-    # Distinct geometric determination inside the SAME whole W_triangle
-    m4.add_condition(Condition("q_median_oblique", "W_triangle"))
-    m4.add_dependence(Dependence("q_median_oblique", "K_len", depends_on_difference=True))
+    # 4. Differentiated self-registration within a single whole/totality W (q != K)
+    m4 = CoreModel("M4_Differentiated_Self_Registration_W")
+    for cid in ("a", "b", "q_distinct"):
+        m4.add_condition(Condition(cid, "W"))
+    m4.add_contrast(Contrast("K_internal", "a", "b", "d1", "W"))
+    m4.add_dependence(Dependence("q_distinct", "K_internal"))
     ok, errs = m4.validate()
-    assert ok and m4.registered_contrasts() == {"K_len"}, f"M4 failed: {errs}"
-    print("PASS [Constitutive Case & Pseudo-Reflexivity]: W_triangle registers internal K_len via non-pleonastic q_median_oblique.")
+    assert ok and m4.registered_contrasts() == {"K_internal"}, f"M4 failed: {errs}"
+    print("PASS [Differentiated Self-Registration]: Whole W registers internal K_internal via distinct q_distinct.")
 
-    # 5. Adversarial Attempt A: Old Case 2 ("W is non-uniform in delta") MUST BE REJECTED by A4
-    m5_adv_pleo = CoreModel("M5_Adversarial_Pleonasm")
-    m5_adv_pleo.add_condition(Condition("part_a", "W"))
-    m5_adv_pleo.add_condition(Condition("part_b", "W"))
-    m5_adv_pleo.add_contrast(Contrast("K_delta", "part_a", "part_b", "delta", "W"))
-    m5_adv_pleo.add_condition(Condition("q_nonuniform", "W", pleonastic_of="K_delta"))
-    m5_adv_pleo.add_dependence(Dependence("q_nonuniform", "K_delta"))
-    ok, errs = m5_adv_pleo.validate()
-    assert not ok and any("(A4)" in e for e in errs), "Adversarial pleonasm was NOT rejected!"
-    print(f"PASS [Adversarial A - Pleonasm Blocked]: Rejected cleanly -> {errs[0]}")
+    # 5. Holistic / Mutual 4B Branch 2 web with direct q < K AND K < q (well-typed on H x H!)
+    m5 = CoreModel("M5_Holistic_Mutual_On_H", require_transitive=False)
+    for cid in ("a", "b", "q"):
+        m5.add_condition(Condition(cid, "W"))
+    m5.add_contrast(Contrast("K", "a", "b", "d1", "W"))
+    m5.add_dependence(Dependence("q", "K"))
+    m5.add_dependence(Dependence("K", "q"))  # Homogeneous H x H allows K < q cleanly!
+    ok, errs = m5.validate()
+    assert ok and ("q", "K") in m5.registrations(), f"M5 failed: {errs}"
+    print("PASS [4B Branch 2 - Homogeneous Mutual Dependence]: q < K and K < q both well-typed on H x H.")
 
-    # 6. Adversarial Attempt B: Single-term dependence (depends on a alone, not on contrast) MUST BE REJECTED
-    m6_adv_single = CoreModel("M6_Adversarial_SingleTerm")
-    m6_adv_single.add_condition(Condition("hot_a", "F"))
-    m6_adv_single.add_condition(Condition("cool_b", "F"))
-    m6_adv_single.add_contrast(Contrast("K_temp", "hot_a", "cool_b", "temperature", "F"))
-    m6_adv_single.add_condition(Condition("q_radiation_of_a", "R"))
-    m6_adv_single.add_dependence(Dependence("q_radiation_of_a", "K_temp", depends_on_difference=False))
-    ok, errs = m6_adv_single.validate()
-    assert not ok and any("Contrast-dependence" in e for e in errs), "Single-term dependence was NOT rejected!"
-    print(f"PASS [Adversarial B - Single-Term Blocked]: Rejected cleanly -> {errs[0]}")
+    # 6. Adversarial A: Analytic restatement ("W is non-uniform in d1") rejected by A4
+    m_adv_a = CoreModel("Adv_A_Restatement")
+    m_adv_a.add_condition(Condition("a", "W"))
+    m_adv_a.add_condition(Condition("b", "W"))
+    m_adv_a.add_contrast(Contrast("K1", "a", "b", "d1", "W"))
+    m_adv_a.add_condition(Condition("q_nonuniform", "W", restatement_of="K1"))
+    m_adv_a.add_dependence(Dependence("q_nonuniform", "K1"))
+    ok, errs = m_adv_a.validate()
+    assert not ok and any("(A4)" in e for e in errs)
+    print(f"PASS [Adversarial A - Restatement Blocked]: {errs[0]}")
 
-    # 7. Adversarial Attempt C: Unactualized alternative (modal contrast) MUST BE REJECTED
-    m7_adv_modal = CoreModel("M7_Adversarial_Modal")
-    m7_adv_modal.add_condition(Condition("actual_a", "F", actual=True))
-    m7_adv_modal.add_condition(Condition("possible_b", "F", actual=False))
-    m7_adv_modal.add_contrast(Contrast("K_modal", "actual_a", "possible_b", "delta", "F"))
-    ok, errs = m7_adv_modal.validate()
-    assert not ok and any("Actuality error" in e for e in errs), "Modal alternative was NOT rejected!"
-    print(f"PASS [Adversarial C - Modal Alternative Blocked]: Rejected cleanly -> {errs[0]}")
+    # 7. Adversarial B: Direct self-loop on H (K1 < K1 and q < q) rejected by A2
+    m_adv_b = CoreModel("Adv_B_SelfLoop")
+    m_adv_b.add_condition(Condition("a", "W"))
+    m_adv_b.add_condition(Condition("b", "W"))
+    m_adv_b.add_contrast(Contrast("K1", "a", "b", "d1", "W"))
+    m_adv_b.add_dependence(Dependence("K1", "K1"))
+    ok, errs = m_adv_b.validate()
+    assert not ok and any("(A2)" in e for e in errs)
+    print(f"PASS [Adversarial B - Direct Self-Loop Blocked]: {errs[0]}")
 
-    # 8. Holistic / Dialectical Mutual Co-Determination (4B Branch 2)
-    # Two contrasts K_AB and K_CD mutually co-determining q_C (part of K_CD) and q_A (part of K_AB)
-    # Direct dependence is non-transitive, irreflexive, and non-pleonastic.
-    m8 = CoreModel("M8_Holistic_Mutual_4B")
-    m8.add_condition(Condition("a", "W_lang"))
-    m8.add_condition(Condition("b", "W_lang"))
-    m8.add_condition(Condition("c", "W_lang"))
-    m8.add_condition(Condition("d", "W_lang"))
-    m8.add_contrast(Contrast("K_ab", "a", "b", "phonemic", "W_lang"))
-    m8.add_contrast(Contrast("K_cd", "c", "d", "phonemic", "W_lang"))
-    m8.add_dependence(Dependence("c", "K_ab", depends_on_difference=True))
-    m8.add_dependence(Dependence("a", "K_cd", depends_on_difference=True))
-    ok, errs = m8.validate()
-    assert ok and m8.registered_contrasts() == {"K_ab", "K_cd"}, f"M8 failed: {errs}"
-    print("PASS [4B Branch 2 - Holistic/Mutual Web]: Closed reciprocal web validated without self-loops.\n")
+    # 8. Adversarial C: Single-term dependence rejected by (C)
+    m_adv_c = CoreModel("Adv_C_SingleTerm")
+    m_adv_c.add_condition(Condition("a", "F"))
+    m_adv_c.add_condition(Condition("b", "F"))
+    m_adv_c.add_contrast(Contrast("K1", "a", "b", "d1", "F"))
+    m_adv_c.add_condition(Condition("q_one_term", "R"))
+    m_adv_c.add_dependence(Dependence("q_one_term", "K1", depends_on_difference=False))
+    ok, errs = m_adv_c.validate()
+    assert not ok and any("Contrast-dependence" in e for e in errs)
+    print(f"PASS [Adversarial C - Single-Term Blocked]: {errs[0]}")
+
+    # 9. Adversarial D: Unactualized modal term rejected by A1
+    m_adv_d = CoreModel("Adv_D_ModalTerm")
+    m_adv_d.add_condition(Condition("a_actual", "F", actual=True))
+    m_adv_d.add_condition(Condition("b_ghost", "F", actual=False))
+    m_adv_d.add_contrast(Contrast("K_modal", "a_actual", "b_ghost", "d1", "F"))
+    ok, errs = m_adv_d.validate()
+    assert not ok and any("(A1)" in e for e in errs)
+    print(f"PASS [Adversarial D - Modal Term Blocked]: {errs[0]}\n")
+
+
+# ---------------------------------------------------------------------------
+# Part 3: Hole 1 Formal Theorems (Likeness Indistinguishability & Symmetry Breaking)
+# ---------------------------------------------------------------------------
+
+def verify_hole1_likeness_theorem():
+    print("=== PART 3A: Hole 1 Theorem H1 (Likeness Indistinguishability) ===")
+    # M1: a and b are ALIKE in d1 (no {a, b}_d1), both differ from c in d1, both registered
+    def build_base(add_unregistered_ab: bool) -> CoreModel:
+        m = CoreModel("M2_differ" if add_unregistered_ab else "M1_alike")
+        for cid in ("a", "b", "c", "q_ac", "q_bc"):
+            m.add_condition(Condition(cid, "F"))
+        m.add_contrast(Contrast("K_ac", "a", "c", "d1", "F"))
+        m.add_contrast(Contrast("K_bc", "b", "c", "d1", "F"))
+        m.add_dependence(Dependence("q_ac", "K_ac"))
+        m.add_dependence(Dependence("q_bc", "K_bc"))
+        if add_unregistered_ab:
+            m.add_contrast(Contrast("K_ab", "a", "b", "d1", "F"))
+        return m
+
+    m1 = build_base(add_unregistered_ab=False)
+    m2 = build_base(add_unregistered_ab=True)
+    ok1, _ = m1.validate()
+    ok2, _ = m2.validate()
+    assert ok1 and ok2
+    assert m1.registered_subgraph_signature() == m2.registered_subgraph_signature()
+    assert "K_ab" not in m1.contrasts and "K_ab" in m2.contrasts
+    print("PASS [Theorem H1]: M1 (a,b alike in d1) and M2 (a,b differ in d1, unregistered) are both valid")
+    print("                   and have IDENTICAL registered subgraphs:", m1.registered_subgraph_signature()[1])
+
+    # Verify Escape A (exhaustive sensitivity for d1) breaks M2 while keeping M1 valid
+    def satisfies_escape_a(m: CoreModel, respect: str) -> bool:
+        reg_k = m.registered_contrasts()
+        return all(k.id in reg_k for k in m.contrasts.values() if k.respect == respect)
+
+    assert satisfies_escape_a(m1, "d1") and not satisfies_escape_a(m2, "d1")
+    print("PASS [Escape A]: Exhaustive sensitivity for d1 accepts M1 and rejects M2.")
+
+    # Verify Escape B (agreement primitive holding iff {a,b}_d1 absent) breaks M2 while keeping M1 valid
+    def agreement_factive(m: CoreModel, x: str, y: str, respect: str) -> bool:
+        target = (frozenset([x, y]), respect)
+        return all(k.canonical_key != target for k in m.contrasts.values())
+
+    assert agreement_factive(m1, "a", "b", "d1") and not agreement_factive(m2, "a", "b", "d1")
+    print("PASS [Escape B]: Direct agreement primitive accepts M1 and rejects M2.\n")
+
+
+def count_automorphisms(nodes: List[str], contrast_edges: Set[Tuple[FrozenSet[str], str]], reg_edges: Set[Tuple[str, FrozenSet[str], str]]) -> int:
+    """Count structure-preserving bijections on nodes (preserving contrasts and registrations)."""
+    count = 0
+    for perm in permutations(nodes):
+        mapping = dict(zip(nodes, perm))
+        mapped_c = {(frozenset(mapping[x] for x in pair), r) for (pair, r) in contrast_edges}
+        if mapped_c != contrast_edges:
+            continue
+        mapped_r = {(mapping[q], frozenset(mapping[x] for x in pair), r) for (q, pair, r) in reg_edges}
+        if mapped_r == reg_edges:
+            count += 1
+    return count
+
+
+def verify_hole1_symmetry_breaking():
+    print("=== PART 3B: Hole 1 Theorem H2 (Symmetry Breaking in Co-Actual Webs) ===")
+
+    # 1. Single 2-node contrast {a, b}_d1 -> symmetric (|Aut| = 2)
+    aut_2 = count_automorphisms(["a", "b"], {(frozenset(["a", "b"]), "d1")}, set())
+    assert aut_2 == 2
+    print(f"PASS [2-node single contrast]: |Aut| = {aut_2} (a <-> b indistinguishable).")
+
+    # 2. 3-node complete contrast triangle in d1 -> fully symmetric (|Aut| = 6)
+    tri_edges = {
+        (frozenset(["a", "b"]), "d1"),
+        (frozenset(["b", "c"]), "d1"),
+        (frozenset(["a", "c"]), "d1"),
+    }
+    aut_3 = count_automorphisms(["a", "b", "c"], tri_edges, set())
+    assert aut_3 == 6
+    print(f"PASS [3-node contrast triangle]: |Aut| = {aut_3} (all permutations indistinguishable).")
+
+    # 3. Asymmetric 4-node multi-respect / registration web -> trivial automorphism group (|Aut| = 1)
+    # Contrasts: {a,b}_d1, {a,c}_d1, {a,d}_d2, {b,c}_d2; Registration: d < {a,b}_d1, c < {a,d}_d2
+    asym_c = {
+        (frozenset(["a", "b"]), "d1"),
+        (frozenset(["a", "c"]), "d1"),
+        (frozenset(["a", "d"]), "d2"),
+        (frozenset(["b", "c"]), "d2"),
+    }
+    asym_r = {
+        ("d", frozenset(["a", "b"]), "d1"),
+        ("c", frozenset(["a", "d"]), "d2"),
+    }
+    aut_4 = count_automorphisms(["a", "b", "c", "d"], asym_c, asym_r)
+    assert aut_4 == 1
+    print(f"PASS [Asymmetric 4-node Layer 1 web]: |Aut| = {aut_4} (every condition has a unique structural position!).\n")
 
 
 if __name__ == "__main__":
     verify_fork_theorems()
-    run_model_stress_tests()
-    print("ALL STAGE 2 FORMAL CHECKS PASSED.")
+    run_abstract_model_tests()
+    verify_hole1_likeness_theorem()
+    verify_hole1_symmetry_breaking()
+    print("ALL v4 FORMAL CHECKS PASSED.")
